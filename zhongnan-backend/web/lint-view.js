@@ -30,6 +30,9 @@
       staleHint: '正文或选填项已修改——下方结果对应修改前的内容。',
       staleRerun: '按新内容重跑',
       staleReportNote: '［注意］正文已修改，以下是修改前正文的体检结果。',
+      topTitle: '先修这几条', topMore: (n) => `另有 ${n} 条同级硬伤，见下方维度明细`,
+      restTitle: (n) => `其余 ${n} 条 · 按维度查看`, restCollapse: '收起明细',
+      coreHere: '本条', groupWeak: '组内',
     },
     en: {
       checking: 'Checking…', matching: 'Matching archetypes…',
@@ -52,6 +55,9 @@
       staleHint: 'Text or optional fields changed — the result below reflects the earlier version.',
       staleRerun: 'Re-run on current text',
       staleReportNote: '[Note] Text has changed; the report below was produced from the earlier text.',
+      topTitle: 'Fix these first', topMore: (n) => `${n} more at the same level — see the dimension breakdown below`,
+      restTitle: (n) => `Other ${n} — browse by dimension`, restCollapse: 'Collapse',
+      coreHere: 'this one', groupWeak: 'in group',
     },
   };
   const T = () => (en() ? L.en : L.zh);
@@ -122,6 +128,50 @@
     return [...(list || [])].sort((a, b) => (LEVEL_RANK[a.level] ?? 9) - (LEVEL_RANK[b.level] ?? 9));
   }
 
+  // v2.704 结果分层：P0 先上桌（没有 P0 时由 P1 顶上，最多 3 条），其余按维度折进明细。
+  // 只搬条目、不改引擎判断：level/维度分都来自 /api/craft/lint 原样。
+  function triageLintResult(groups) {
+    const src = Array.isArray(groups) ? groups : [];
+    const flat = [];
+    src.forEach((g, gi) => {
+      const issues = Array.isArray(g && g.issues) ? g.issues : [];
+      issues.forEach((i, ii) => flat.push({ gi, ii, g, i }));
+    });
+    const p0 = flat.filter((x) => x.i && x.i.level === 'P0');
+    const p1 = flat.filter((x) => x.i && x.i.level === 'P1');
+    const lead = p0.length ? p0 : p1;
+    const coreRows = lead.slice(0, 3);
+    const used = new Set(coreRows.map((x) => x.gi + ':' + x.ii));
+    const restGroups = src.map((g, gi) => ({
+      name: String((g && g.name) || ''),
+      avg: Number(g && g.avg) || 0,
+      issues: (Array.isArray(g && g.issues) ? g.issues : []).filter((_, ii) => !used.has(gi + ':' + ii)),
+    })).filter((g) => g.issues.length);
+    const restCount = restGroups.reduce((n, g) => n + g.issues.length, 0);
+    return {
+      core: coreRows.map((x) => ({ level: x.i.level, dim: x.i.dim || '', advice: x.i.advice || '', group: (x.g && x.g.name) || '' })),
+      coreLevel: coreRows.length ? coreRows[0].i.level : null,
+      coreTotal: lead.length,
+      groups: restGroups,
+      restCount,
+      // 一条 P0/P1 都没有（全是 P2 建议）时明细默认展开，不让用户多点一次
+      expandRest: coreRows.length === 0 && restCount > 0,
+    };
+  }
+
+  function lintGroupHtml(g) {
+    const t = T();
+    const counts = { P0: 0, P1: 0, P2: 0 };
+    (g.issues || []).forEach((i) => { if (counts[i.level] != null) counts[i.level]++; });
+    const countTxt = ['P0', 'P1', 'P2'].filter((k) => counts[k])
+      .map((k) => `<b class="lint-gc-${k.toLowerCase()}">${k} ${counts[k]}</b>`).join('');
+    const rows = sortByLevel(g.issues).map((i) => `<div class="dv-issue ${levelClass(i.level)}">
+      <b>${esc(levelName(i.level))}</b> · ${esc(i.dim || '')}${colon()}${esc(i.advice || '')}
+    </div>`).join('');
+    return `<div class="lint-group"><div class="lint-group-head"><b>${esc(g.name)}</b>
+      <span class="muted">${esc(t.groupAvg(g.avg))}</span><span class="lint-group-counts">${countTxt}</span></div>${rows}</div>`;
+  }
+
   function renderLint(d, epsN, meta) {
     const t = T();
     const c = d.counts || { p0: 0, p1: 0, p2: 0, total: 0 };
@@ -140,14 +190,27 @@
       $('lintResult').innerHTML = `<div class="dv-report">${head}<div class="dv-good">${esc(t.allClear)}</div></div>`;
       return;
     }
-    const groups = (d.groups || []).map((g) => {
-      const rows = sortByLevel(g.issues).map((i) => `<div class="dv-issue ${levelClass(i.level)}">
-        <b>${esc(levelName(i.level))}</b> · ${esc(i.dim || '')}${colon()}${esc(i.advice || '')}
-      </div>`).join('');
-      const avg = Number(g.avg) || 0;
-      return `<div><b>${esc(g.name || '')}</b> <span class="muted">${esc(t.groupAvg(avg))}</span>${rows || `<div class="dv-good">✔</div>`}</div>`;
-    }).join('');
-    $('lintResult').innerHTML = `<div class="dv-report">${head}${groups}</div>`;
+    const tri = triageLintResult(d.groups || []);
+    const coreHtml = tri.core.length
+      ? `<div class="lint-priority">
+          <div class="lint-priority-head"><span class="lint-priority-title">${esc(t.topTitle)}</span>
+            <span class="lint-priority-sub">${esc(tri.coreLevel)} · ${tri.coreTotal}</span></div>
+          ${tri.core.map((i) => `<div class="lint-core-row ${levelClass(i.level)}">
+            <span class="lint-core-lv">${esc(levelName(i.level))}</span>
+            <span class="lint-core-body"><b>${esc(i.dim)}</b>${colon()}${esc(i.advice)}</span>
+            ${i.group ? `<span class="lint-core-group">${esc(i.group)}</span>` : ''}
+          </div>`).join('')}
+          ${tri.coreTotal > tri.core.length ? `<div class="lint-priority-more">${esc(t.topMore(tri.coreTotal - tri.core.length))}</div>` : ''}
+        </div>`
+      : '';
+    const restHtml = tri.restCount
+      ? `<div class="lint-rest">
+          <button type="button" class="lint-rest-toggle" data-lint-rest-toggle data-lint-rest-count="${tri.restCount}"
+            aria-expanded="${tri.expandRest ? 'true' : 'false'}" aria-controls="lintRestList">${esc(tri.expandRest ? t.restCollapse : t.restTitle(tri.restCount))}</button>
+          <div class="lint-rest-list${tri.expandRest ? '' : ' collapsed'}" id="lintRestList">${tri.groups.map(lintGroupHtml).join('')}</div>
+        </div>`
+      : '';
+    $('lintResult').innerHTML = `<div class="dv-report">${head}${coreHtml}${restHtml}</div>`;
   }
 
   function archBlock(title, list) {
@@ -280,6 +343,16 @@
     document.addEventListener('click', (e) => {
       const hit = e.target && e.target.closest && e.target.closest('[data-lint-rerun]');
       if (hit) runLint();
+    });
+    // v2.704 明细折叠随结果区重建，同样走委托；展开态只影响当前这份结果
+    document.addEventListener('click', (e) => {
+      const hit = e.target && e.target.closest && e.target.closest('[data-lint-rest-toggle]');
+      if (!hit) return;
+      const list = $('lintRestList');
+      if (!list) return;
+      const open = list.classList.toggle('collapsed') === false;
+      hit.setAttribute('aria-expanded', open ? 'true' : 'false');
+      hit.textContent = open ? T().restCollapse : T().restTitle(Number(hit.getAttribute('data-lint-rest-count')) || 0);
     });
     // 复制按钮随结果区重渲染，用 document 级委托保证绑定不丢
     document.addEventListener('click', (e) => {

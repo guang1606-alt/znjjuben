@@ -4017,6 +4017,55 @@
     if (toggle) toggle.onclick = () => setWorksReceiptExpanded(toggle.getAttribute('aria-expanded') !== 'true');
     const cp = $('worksReceiptCopy');
     if (cp) cp.onclick = () => { copy(text); flashCopied(cp, true); };
+    // v2.704 回执不只用来核对：一键把这段创意带进创作台，作为下一单的起点（原项目不动）
+    const redo = $('worksReceiptRedo');
+    if (redo) redo.onclick = () => { redoFromReceipt(project).catch(() => {}); };
+  }
+  // v2.704 作品卡「有回执」角标：列表摘要已有 hasBrief/hasModeInput/hasAdaptDraft；
+  // 旧项目的全量对象再以 bible 兜底。仅标签不算——否则几乎每张卡都亮，角标就失去信息量。
+  function projectHasReceipt(p) {
+    if (!p) return false;
+    if (p.hasBrief || p.hasModeInput || p.hasAdaptDraft) return true;
+    const b = p.bible && typeof p.bible === 'object' ? p.bible : null;
+    if (!b) return false;
+    if (typeof b.brief === 'string' && b.brief.trim()) return true;
+    if (b.modeInput && typeof b.modeInput === 'object') return true;
+    return !!(b.adaptationDraft && typeof b.adaptationDraft.brief === 'string' && b.adaptationDraft.brief.trim());
+  }
+  // 回执 → 新一单的预填计划：纯函数，方便测试与「不静默覆盖」判断。
+  function receiptRedoPlan(project, currentBrief) {
+    const text = worksReceiptBrief(project);
+    if (!text) return null;
+    const pick = projectContinuationMode(project);
+    const existing = String(currentBrief == null ? '' : currentBrief).trim();
+    return {
+      mode: pick.mode,
+      track: pick.track || '',
+      text,
+      needsConfirm: !!existing && existing !== text.trim(),
+    };
+  }
+  async function redoFromReceipt(project) {
+    const ta = $('modeBrief');
+    const plan = receiptRedoPlan(project, ta ? ta.value : '');
+    if (!plan) return;
+    if (plan.needsConfirm) {
+      const ok = await uiConfirm({
+        body: t('briefReceiptRedoOverwrite'),
+        okText: lang === 'en' ? 'Replace' : '替换',
+        cancelText: lang === 'en' ? 'Keep mine' : '保留我写的',
+      });
+      if (!ok) return;
+    }
+    clearDraftProject(); // 新开一单：绝不能把回执塞进原项目的续写上下文
+    selectedMode = plan.mode;
+    selectedTrack = plan.track || 'material_rewrite';
+    switchView('studio');
+    renderModes();
+    syncModeBrief();
+    if (ta) { ta.value = plan.text; ta.focus(); }
+    const synth = SYNTH_RECEIPT_MODES.indexOf(plan.mode) >= 0;
+    xnSay(synth ? t('briefReceiptRedoSynthDone') : t('briefReceiptRedoDone'));
   }
   // v2.667 任意模式的续写入口：锁定项目级参数，写新一集方向，生成时对该项目追加 epNo+1 集，
   // 不再另起新项目造孤儿。空项目（nextNo=1）沿用保存的改编简报。
@@ -4287,7 +4336,7 @@
       c.innerHTML = `<button type="button" class="work-pick" data-pick="${escapeHtml(pid)}" aria-pressed="${picked}" aria-label="${escapeHtml(t('worksBulkPick', { title: p.title }))}"><span aria-hidden="true">✓</span></button>
         <h3>${escapeHtml(p.title)}</h3>
         <div class="muted">${escapeHtml(modeText)} · ${epCount(p.totalEps)} · ${PV().formatDateTime(p.createdAt, lang)}</div>
-        <div class="work-badges"><span class="badge">${escapeHtml(engineLabel(p.engineTier, true) || (lang === 'en' ? 'Standard' : '标准'))}</span><span class="badge">${p.format === 'AIGC' ? 'Z-AIGC' : (lang === 'en' ? 'Live action' : '真人实拍')}</span>${platLabel ? `<span class="badge">${escapeHtml(platLabel)}</span>` : ''}${p.status === 'archived' ? `<span class="badge badge-archived">${escapeHtml(t('worksArchivedBadge'))}</span>` : ''}</div>
+        <div class="work-badges"><span class="badge">${escapeHtml(engineLabel(p.engineTier, true) || (lang === 'en' ? 'Standard' : '标准'))}</span><span class="badge">${p.format === 'AIGC' ? 'Z-AIGC' : (lang === 'en' ? 'Live action' : '真人实拍')}</span>${platLabel ? `<span class="badge">${escapeHtml(platLabel)}</span>` : ''}${projectHasReceipt(p) ? `<span class="badge badge-receipt" title="${escapeHtml(t('worksReceiptBadgeHint'))}">${escapeHtml(t('worksReceiptBadge'))}</span>` : ''}${p.status === 'archived' ? `<span class="badge badge-archived">${escapeHtml(t('worksArchivedBadge'))}</span>` : ''}</div>
         <div class="work-actions">
           <button class="chip work-action-btn" data-act="rename">${lang === 'en' ? 'Rename' : '重命名'}</button>
           <button class="chip work-action-btn" data-act="clone">${lang === 'en' ? 'Clone' : '克隆'}</button>
@@ -10794,14 +10843,29 @@
     }).join('');
     const fixes = d.topFixes || [];
     const head = lang === 'en' ? 'Priority fixes' : '优先修改清单';
-    const fixHtml = fixes.length
-      ? `<div class="diag-fix-head">${head}${lang === 'en' ? ` (${fixes.length})` : `（${fixes.length}）`}</div>` + fixes.map((f, i) => {
-        const tagCls = f.level === 'P0' ? 'fix-p0' : f.level === 'P1' ? 'fix-p1' : 'fix-p2';
-        const lvTxt = lang === 'en' ? { P0: 'block', P1: 'high', P2: 'tip' }[f.level] : f.level;
-        const dimLab = lang === 'en' ? (dimEn[f.dimLabel] || f.dimLabel) : f.dimLabel;
-        return `<div class="diag-fix ${tagCls}"><em>${lvTxt} · ${dimLab}</em><p>${escapeHtml(f.advice)}</p>
+    // v2.704 结果分层：最多 12 条 topFixes 逐张平铺时，P0 与 P2 只差 3px 色条，首屏看不出先改哪条。
+    // 后端已按严重度排好序，这里只切分：P0（没有则 P1）最多 3 条直接展开，其余折进原生 details。
+    // data-fix-idx 必须保留原序号——点击「让小南优化这处」按序号回查 topFixes，重排序号会改错条目。
+    const indexed = fixes.map((f, i) => ({ f, i }));
+    const leads = indexed.filter((x) => x.f.level === 'P0');
+    const corePool = leads.length ? leads : indexed.filter((x) => x.f.level === 'P1');
+    const core = corePool.slice(0, 3);
+    const coreSet = new Set(core.map((x) => x.i));
+    const rest = indexed.filter((x) => !coreSet.has(x.i));
+    const fixCard = ({ f, i }) => {
+      const tagCls = f.level === 'P0' ? 'fix-p0' : f.level === 'P1' ? 'fix-p1' : 'fix-p2';
+      const lvTxt = lang === 'en' ? { P0: 'block', P1: 'high', P2: 'tip' }[f.level] : f.level;
+      const dimLab = lang === 'en' ? (dimEn[f.dimLabel] || f.dimLabel) : f.dimLabel;
+      return `<div class="diag-fix ${tagCls}"><em>${lvTxt} · ${dimLab}</em><p>${escapeHtml(f.advice)}</p>
           <button class="diag-fix-btn" data-fix-idx="${i}">${isStaffAcct() ? (lang === 'en' ? 'Let Xiaonan fix this · Free' : '让小南优化这处 · 内部免费') : (lang === 'en' ? 'Let Xiaonan fix this · from 15 pts' : '让小南优化这处 · 15积分起')}</button></div>`;
-      }).join('')
+    };
+    const restHead = lang === 'en' ? `Other ${rest.length} fixes · tap to expand` : `其余 ${rest.length} 条修改 · 点开查看`;
+    const fixHtml = fixes.length
+      ? `<div class="diag-fix-head">${head}${lang === 'en' ? ` (${fixes.length})` : `（${fixes.length}）`}</div>`
+        + core.map(fixCard).join('')
+        + (rest.length
+          ? `<details class="diag-fix-rest"${core.length ? '' : ' open'}><summary>${restHead}</summary>${rest.map(fixCard).join('')}</details>`
+          : '')
       : `<div class="diag-ok">${lang === 'en' ? 'No major issues found. Nice.' : '未发现明显硬伤，保持这个质感。'}</div>`;
     return { bars, fixHtml };
   }

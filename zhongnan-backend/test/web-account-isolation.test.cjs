@@ -199,6 +199,8 @@ function setup(handler = async () => response([])) {
     'toggleWorksSelected', 'paintWorkCard', 'worksBulkActionKind',
     // v2.667：作品详情头概况与续写入口（openProject 渲染时依赖的模式文案/集数/概况片）
     'nextEpisodeNo', 'workModeLabel', 'worksDetailMetaHtml', 'renderWorksDetailHead',
+    // v2.704：作品卡「有回执」角标（loadWorks 渲染卡片时依赖）
+    'projectHasReceipt',
   ]) {
     assert.ok(functions.has(name), `missing production function ${name}`);
     vm.runInContext(functions.get(name), c);

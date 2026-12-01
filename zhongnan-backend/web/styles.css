@@ -3560,6 +3560,60 @@ textarea.is-at-limit { border-color: var(--danger-text); }
 @media (max-width: 560px) { .stage-ladder-top { flex-wrap: wrap; gap: 2px; } .stage-progress { margin-left: auto; } }
 @media (prefers-reduced-motion: reduce) { .stage-detail { animation: none; } .stage-node, .stage-idx, .stage-name, .stage-tick { transition: none; } .stage-verdict.ep-shake { animation: none; } .stage-next { transition: none; } .stage-next:hover { transform: none; } }
 
+/* v2.704 结果分层：剧本体检「先修几条 + 按维度折叠」、作品诊断「先改 3 条 + 其余折叠」、
+   作品卡「有回执」角标与回执再创作按钮。共用同一套严重度配色与折叠节奏，避免两处各写一套。 */
+.lint-priority{margin:12px 0 10px;padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--panel);animation:zn-rise var(--motion) var(--ease-out) both}
+.lint-priority-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:.82rem;font-weight:700;color:var(--text-2)}
+.lint-priority-title{color:var(--text)}
+.lint-priority-sub{font-size:.72rem;font-weight:600;letter-spacing:.4px;padding:1px 8px;border-radius:999px;color:var(--cinnabar);background:color-mix(in srgb,var(--cinnabar) 12%,transparent)}
+.lint-core-row{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-top:1px dashed var(--line);font-size:.86rem;line-height:1.6}
+.lint-core-row:first-of-type{border-top:0}
+.lint-core-lv{flex:none;font-size:.7rem;font-weight:700;letter-spacing:.3px;padding:1px 7px;border-radius:999px;color:var(--danger-text);background:color-mix(in srgb,var(--danger-text) 12%,transparent)}
+.lint-core-row.sev-mid .lint-core-lv{color:var(--warn-text);background:color-mix(in srgb,var(--warn-text) 14%,transparent)}
+.lint-core-row.sev-low .lint-core-lv{color:var(--accent-strong);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.lint-core-body{flex:1;min-width:0;color:var(--text)}
+.lint-core-group{flex:none;font-size:.72rem;color:var(--text-2)}
+.lint-priority-more{margin-top:6px;font-size:.76rem;color:var(--text-2)}
+.lint-rest{margin-top:10px}
+.lint-rest-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel-2);color:var(--text-2);border-radius:999px;padding:5px 13px;font-size:.78rem;cursor:pointer;transition:color var(--motion) var(--ease-out),border-color var(--motion) var(--ease-out)}
+.lint-rest-toggle:hover{color:var(--text);border-color:var(--accent-weak)}
+.lint-rest-toggle[aria-expanded="true"]{color:var(--accent-strong);border-color:var(--accent-weak)}
+.lint-rest-list{margin-top:10px}
+.lint-rest-list.collapsed{display:none}
+.lint-group{padding:9px 0;border-top:1px solid var(--line)}
+.lint-group:first-child{border-top:0;padding-top:0}
+.lint-group-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px;font-size:.84rem}
+.lint-group-head>b{color:var(--text)}
+.lint-group-counts{display:inline-flex;gap:5px;margin-left:auto}
+.lint-group-counts b{font-size:.68rem;font-weight:700;letter-spacing:.3px;padding:1px 6px;border-radius:999px;background:var(--panel-2);color:var(--text-2)}
+.lint-group-counts .lint-gc-p0{color:var(--danger-text);background:color-mix(in srgb,var(--danger-text) 12%,transparent)}
+.lint-group-counts .lint-gc-p1{color:var(--warn-text);background:color-mix(in srgb,var(--warn-text) 14%,transparent)}
+.diag-fix-rest{margin-top:4px;border-top:1px dashed var(--line);padding-top:6px}
+.diag-fix-rest>summary{cursor:pointer;font-size:.78rem;color:var(--text-2);padding:4px 0;list-style:none}
+.diag-fix-rest>summary::-webkit-details-marker{display:none}
+.diag-fix-rest>summary::before{content:'▸';display:inline-block;margin-right:6px;transition:transform var(--motion) var(--ease-out)}
+.diag-fix-rest[open]>summary::before{transform:rotate(90deg)}
+.diag-fix-rest>summary:hover{color:var(--text)}
+.diag-fix-rest .diag-fix{margin-top:6px}
+.badge-receipt{color:var(--gold-deep);background:color-mix(in srgb,var(--gold) 16%,var(--panel-2));border:1px solid color-mix(in srgb,var(--gold) 40%,transparent)}
+.wr-redo{color:var(--accent-strong);border-color:var(--accent-weak);background:color-mix(in srgb,var(--accent) 10%,var(--panel-2))}
+.wr-redo:hover{background:color-mix(in srgb,var(--accent) 18%,var(--panel-2))}
+@media (max-width: 560px){
+  .lint-priority{padding:9px 10px}
+  .lint-group-head{gap:6px}
+  .lint-group-counts{margin-left:0}
+  .lint-core-group{display:none}
+  .wr-redo{flex:1 1 100%;justify-content:center}
+}
+@media (prefers-reduced-motion: no-preference){
+  .lint-rest-list{animation:zn-rise var(--motion) var(--ease-out) both}
+  .lint-group{animation:zn-rise var(--motion) var(--ease-out) both}
+}
+@media (prefers-reduced-motion: reduce){
+  .lint-priority,.lint-group,.lint-rest-list{animation:none}
+  .lint-rest-toggle,.diag-fix-rest>summary::before{transition:none}
+}
+
 /* v2.694 窄屏空态不再垂直居中：骨架占位高度在 390px 上（≈4 张卡）会把空态文字推到首屏之外，
    用户只看到「发布」下面一片空白，像页面坏了。窄屏改顶部对齐，提示紧贴列表区出现；
    桌面端仍保留垂直居中（占位本身就是为了不跳版）。 */
