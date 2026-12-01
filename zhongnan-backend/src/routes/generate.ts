@@ -541,6 +541,9 @@ generateRouter.post('/projects', authRequired, async (req: AuthRequest, res) => 
     ...(d.platform ? { platform: d.platform } : {}),
     // v2.345 四模式表单事实源快照：立项即锁定（全剧沿用，续写/重生成自动读取，生成时注入架构师/撰写师）
     ...(modeInput ? { modeInput } : {}),
+    // v2.703 创作回执：立项时的最终简报原文随项目落库（schema 已限 8000 字），
+    // 用户从作品库重开旧项目时仍能核对当初交给模型的文字；空白不落库，避免详情出现一条空回执。
+    ...(typeof d.brief === 'string' && d.brief.trim() ? { brief: d.brief.trim() } : {}),
     // v2.148 视觉画风编号：仅 AIGC 项目接受，非法编号静默丢弃（不阻断建项目）
     ...(fmt === 'AIGC' && isValidVisualStyleId(d.visualStyleId) ? { visualStyleId: d.visualStyleId } : {}),
     // v2.149 镜头语言编号：仅 AIGC 项目接受，非法编号静默丢弃（不阻断建项目）
@@ -2063,6 +2066,9 @@ function toProjectListItem(p: any) {
     platform: typeof bible.platform === 'string' ? bible.platform : '',
     hasSource: source.trim().length >= 10,
     hasAdaptDraft: !!bible.adaptationDraft?.brief,
+    // v2.703 作品库回执：有落库简报或结构化输入时，前端才会按需取详情重建回执（没有就不多打一次请求）
+    hasBrief: typeof bible.brief === 'string' && bible.brief.trim().length > 0,
+    hasModeInput: !!(bible.modeInput && typeof bible.modeInput === 'object'),
   };
 }
 // 我的项目列表（作品库）

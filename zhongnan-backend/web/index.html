@@ -340,7 +340,7 @@
           <button class="room-close" id="brClose" data-i="tbCollapse">收起</button>
         </div>
         <div class="muted" style="margin:6px 0 8px" data-i="tbBrHint">拖拽节点移动位置；点选节点后在右侧检查器改名、连线、改类型或删除。结构操作自动校验，纯本地不耗积分。</div>
-        <div class="br-body">
+        <div class="br-editor-body">
           <div class="br-canvas" id="brCanvas"><svg id="brEdges" class="br-edges"></svg><div id="brNodes"></div>
             <div class="br-empty" id="brEmpty" data-i="tbBrEmpty">还没有节点，点「生成合法骨架」快速起稿，或用上方按钮从零搭建。</div>
           </div>
@@ -970,6 +970,20 @@
             <button type="button" class="btn-ghost" id="worksDetailArchive"></button>
             <button type="button" class="btn-ghost" id="worksBackBtn">← <span data-i="backToList"></span></button>
           </div>
+        </div>
+        <!-- v2.703 作品库创作回执：从作品库重开旧项目时，也能核对当初交给模型的那段创意。
+             来源按可信度取：立项落库原文 > 结构化输入重建 > 标签组合 > 改编大纲；一处都没有就整体隐藏。 -->
+        <div class="works-receipt hidden" id="worksReceipt">
+          <div class="wr-head">
+            <span class="wr-eyebrow" data-i="briefReceiptEyebrow">创作回执</span>
+            <span class="wr-mode" id="worksReceiptMode"></span>
+            <span class="wr-sync hidden" id="worksReceiptSync" data-i="briefReceiptSync">系统合成</span>
+            <span class="spacer"></span>
+            <button type="button" class="chip" id="worksReceiptCopy" data-i="briefReceiptCopy">复制</button>
+            <button type="button" class="chip wr-toggle" id="worksReceiptToggle" aria-expanded="false" aria-controls="worksReceiptBody" data-i="briefReceiptExpand">展开核对</button>
+          </div>
+          <p class="wr-body collapsed" id="worksReceiptBody"></p>
+          <p class="wr-hint" data-i="briefReceiptHint">如果这段创意被理解偏了，复制后改一版重新出本，比反复重试更省积分。</p>
         </div>
         <!-- v2.492 回访老作品的增值工具入口：有成稿时显示，锁定项目上下文后复用创作台 open 函数 -->
         <div class="row-actions hidden" id="worksVaRow" style="margin-top:0">

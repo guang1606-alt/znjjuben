@@ -73,6 +73,8 @@ function setup(names, extra = {}) {
     closeWorkbench() {}, applyScriptTypeFormat() {}, openWorkbench() {},
     runWorkAction: async (btn, busy, task) => task(),
     uiPrompt: async () => '', uiConfirm: async () => true,
+    // v2.703 openProject 会把作品库回执交给 renderWorksReceipt；回执本体由 web-works-receipt 覆盖
+    renderWorksReceipt() {},
     Api: extra.Api || { request: async () => ({}), jsonOrThrow: async () => [] },
     ...extra.sandbox,
   };

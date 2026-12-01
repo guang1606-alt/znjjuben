@@ -86,6 +86,8 @@ function setup() {
     loadMe() {}, loadWorks() {}, loadCatalog() {}, loadFeed() {}, loadListings() {}, enterAdmin() {},
     currentWorksProject: null, currentWorksDiagnosis: null, currentProjectId: null,
     pendingWarnings: null, lastFiling: null, progress: null, abortCtrl: null, lastDone: null,
+    // v2.703 openProject 渲染作品库回执；回执本体由 web-works-receipt 覆盖
+    renderWorksReceipt() {},
     activeSessionId: 's1', genSessions: [{ id: 's1', status: 'done', projectId: 'p1', title: '完整作品' }],
   };
   vm.createContext(context);

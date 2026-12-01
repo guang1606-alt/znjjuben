@@ -332,7 +332,8 @@ describe('v2.675 独立递招的创作上下文与开篇审计闭环', () => {
     assert.ok(seg.includes('const generationMode = useCraftBench ?'), '独立递招必须切到自动匹配出本');
     assert.ok(seg.includes("brief = ($('craftIdea')?.value || '').trim()"), '出本仍读取隐藏 modeBrief');
     assert.ok(seg.includes('mode: generationMode'), '立项 mode 未使用本次出本模式');
-    assert.ok(seg.includes("...(generationMode === 'auto' ? { brief: brief.trim() } : {})"), '自动匹配立项缺少 brief');
+    // v2.703 简报改为所有模式随立项提交（作品库回执依赖），自动匹配自然包含在内
+    assert.ok(seg.includes('brief: brief.trim().slice(0, 8000)'), '立项缺少 brief（自动匹配与作品库回执都依赖它）');
   });
 
   it('创意变化作废旧推荐，开篇变化作废旧审计，但保留已选手法', () => {

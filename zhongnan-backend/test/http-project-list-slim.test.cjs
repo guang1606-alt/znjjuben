@@ -58,7 +58,7 @@ describe('v2.552 作品库列表瘦身', { concurrency: 1 }, () => {
   mem._seedUser({ id: 'u_other', level: 'ADVANCED', balance: 0 });
 
   it('列表不再整包返回 bible，改为 platform/hasSource/hasAdaptDraft 摘要', async () => {
-    const pid = seedProject('p_slim', 'u_slim', { sourceText: BIG_TEXT, platform: 'hongguo', adaptationDraft: { brief: '改编大纲' } });
+    const pid = seedProject('p_slim', 'u_slim', { sourceText: BIG_TEXT, platform: 'hongguo', adaptationDraft: { brief: '改编大纲' }, brief: '回执原文', modeInput: { persona: { identity: '护士' } } });
     const r = await fetch(base + '/api/generate/projects', { headers: auth('u_slim', 'ADVANCED') });
     assert.strictEqual(r.status, 200);
     const raw = await r.json();
@@ -72,6 +72,10 @@ describe('v2.552 作品库列表瘦身', { concurrency: 1 }, () => {
     assert.strictEqual(it.platform, 'hongguo', '作品卡平台徽章需要 platform 摘要');
     assert.strictEqual(it.hasSource, true, '有原文的项目要能判断「可继续创作」');
     assert.strictEqual(it.hasAdaptDraft, true, '有改编大纲的项目要能判断「可继续创作」');
+    // v2.703 回执线索：有落库简报/结构化输入才按需取详情重建，列表仍不下发正文
+    assert.strictEqual(it.hasBrief, true, '有立项简报的项目要标记 hasBrief');
+    assert.strictEqual(it.hasModeInput, true, '有结构化输入的项目要标记 hasModeInput');
+    assert.strictEqual(it.brief, undefined, '回执正文不进列表，只给标记');
     assert.strictEqual(it.title, '项目-p_slim', '标题仍需返回');
     assert.strictEqual(it.totalEps, 20);
     assert.ok(!Number.isNaN(new Date(it.createdAt).getTime()));
@@ -89,6 +93,8 @@ describe('v2.552 作品库列表瘦身', { concurrency: 1 }, () => {
     assert.strictEqual(it.platform, '');
     assert.strictEqual(it.hasSource, false);
     assert.strictEqual(it.hasAdaptDraft, false);
+    assert.strictEqual(it.hasBrief, false, '无 bible 的项目不得声称有回执');
+    assert.strictEqual(it.hasModeInput, false);
   });
 
   it('新增 GET /projects/:id：本人可取完整项目（含原文），他人与已删一律 404', async () => {

@@ -151,6 +151,8 @@ function setup(handler = async () => response([])) {
     'failGenerationSession', 'alert', 'openModal', 'renderDpPage', 'renderDpSummary',
     'toastError', 'toastOk', 'toastInfo',
   ]) c[name] = (...args) => { calls.push([name, ...args]); };
+  // v2.703 openProject 会渲染作品库回执；回执本体由 web-works-receipt 覆盖，这里只保证可调用且不污染 calls
+  c.renderWorksReceipt = () => {};
   // v2.202 交互统一：原生 confirm/prompt 已替换为 uiConfirm/uiPrompt，注入等价 stub（确认=true、输入='x'）
   c.uiConfirm = async () => true;
   c.uiPrompt = async () => 'x';

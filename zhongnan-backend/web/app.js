@@ -3962,6 +3962,62 @@
       go.classList.toggle('hidden', ep <= 1 || p.status === 'archived');
     }
   }
+  // v2.703 作品库创作回执：v2.701 的回执只在「本次生成」的会话里活着，刷新或从作品库重开旧项目就消失——
+  // 出本跑偏想复盘「当初到底交了哪段创意」时只能凭记忆。这里按可信度从高到低重建：
+  // 落库原文（bible.brief）> 结构化输入（modeInput 复用生成侧同一套合成函数）> 标签组合 > 改编大纲。
+  // 一处来源都没有就返回空串，由渲染层整体隐藏，不留空壳。
+  function worksReceiptBrief(project) {
+    if (!project) return '';
+    const bible = project.bible && typeof project.bible === 'object' ? project.bible : null;
+    const stored = bible && typeof bible.brief === 'string' ? bible.brief.trim() : '';
+    if (stored) return stored;
+    const mi = bible && bible.modeInput && typeof bible.modeInput === 'object' ? bible.modeInput : null;
+    if (mi) {
+      if (mi.persona && typeof mi.persona === 'object') { const s = personaBriefText(mi.persona); if (s) return s; }
+      if (mi.duel && typeof mi.duel === 'object') { const s = duelBriefText(mi.duel.a, mi.duel.b); if (s) return s; }
+      if (mi.multiverse && typeof mi.multiverse === 'object') {
+        const s = multiverseBriefText(mi.multiverse.choice, mi.multiverse.lines);
+        if (s) return s;
+      }
+    }
+    if (Array.isArray(project.tags) && project.tags.length) {
+      const en = lang === 'en';
+      const names = en && typeof tagEnLabel === 'function' ? project.tags.map(tagEnLabel) : project.tags;
+      return (en ? 'Tags: ' : '标签组合：') + names.join(en ? ', ' : '、');
+    }
+    const adaptBrief = bible && bible.adaptationDraft && typeof bible.adaptationDraft.brief === 'string'
+      ? bible.adaptationDraft.brief.trim() : '';
+    return adaptBrief;
+  }
+  function setWorksReceiptExpanded(open) {
+    const box = $('worksReceipt'); if (box) box.classList.toggle('expanded', !!open);
+    const body = $('worksReceiptBody'); if (body) body.classList.toggle('collapsed', !open);
+    const btn = $('worksReceiptToggle');
+    if (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.textContent = open ? t('briefReceiptCollapse') : t('briefReceiptExpand');
+    }
+  }
+  function renderWorksReceipt(project) {
+    const box = $('worksReceipt');
+    if (!box) return;
+    const text = worksReceiptBrief(project);
+    box.classList.toggle('hidden', !text);
+    if (!text) return;
+    const mode = String((project && project.mode) || '');
+    const dict = window.I18N && (I18N.DICT[lang] || I18N.DICT.zh);
+    const modeEl = $('worksReceiptMode');
+    if (modeEl) modeEl.textContent = (dict && dict.mode && dict.mode[mode]) || mode || '';
+    const body = $('worksReceiptBody');
+    if (body) body.textContent = text;
+    const sync = $('worksReceiptSync');
+    if (sync) sync.classList.toggle('hidden', SYNTH_RECEIPT_MODES.indexOf(mode) < 0);
+    setWorksReceiptExpanded(false);
+    const toggle = $('worksReceiptToggle');
+    if (toggle) toggle.onclick = () => setWorksReceiptExpanded(toggle.getAttribute('aria-expanded') !== 'true');
+    const cp = $('worksReceiptCopy');
+    if (cp) cp.onclick = () => { copy(text); flashCopied(cp, true); };
+  }
   // v2.667 任意模式的续写入口：锁定项目级参数，写新一集方向，生成时对该项目追加 epNo+1 集，
   // 不再另起新项目造孤儿。空项目（nextNo=1）沿用保存的改编简报。
   function resumeProjectForContinuation(project, nextNo, opts = {}) {
@@ -4510,6 +4566,22 @@
     // v2.667 详情头：项目概况 + 就地重命名/归档 + 有成稿即可续写下一集
     let detailNextEp = 1;
     renderWorksDetailHead(p, detailNextEp);
+    // v2.703 创作回执：先用列表里已有的信息（标签/改编大纲）渲染；列表只回摘要，
+    // 结构化输入与落库原文要按需取详情补齐——异步回来先确认仍是当前作品，避免 A 的回执挂到 B 上。
+    renderWorksReceipt(p);
+    // 摘要里没有任何可用回执线索（无落库简报/结构化输入/改编大纲）就不必多取一次详情：
+    // 标签组合与列表里的 tags 已能直接重建。新项目与结构化/改编旧项目才按需补。
+    const mayHaveReceipt = !!(p.hasBrief || p.hasModeInput || p.hasAdaptDraft);
+    if (!p.bible && mayHaveReceipt) {
+      Api.request(`/api/generate/projects/${encodeURIComponent(p.id)}`)
+        .then((res) => Api.jsonOrThrow(res))
+        .then((full) => {
+          if (!isCurrentProject() || !full) return;
+          p.bible = full.bible || p.bible;
+          renderWorksReceipt(p);
+        })
+        .catch(() => { /* 详情取不到就沿用已有信息，不影响分集与续写 */ });
+    }
     const worksDetailRenameBtn = $('worksDetailRename');
     if (worksDetailRenameBtn) worksDetailRenameBtn.onclick = async () => {
       const newTitle = ((await uiPrompt({ body: lang === 'en' ? 'New title:' : '输入新标题：', value: p.title })) || '').trim();
@@ -7537,24 +7609,57 @@
   // 隐藏的 workbenchBody 里（用户看不到、高度 0），而出本流程此前只认 #modeBrief 文本——
   // 用户把字段填满仍被「先在上方输入框写清你的创意」拦死。字段就是这三个模式的全部创作事实源，
   // 这里把字段合成为创意简报；全空返回空串，由调用方给可见表单引导。
-  function structuredModeBrief() {
-    const v = (id) => { const el = $(id); return el ? String(el.value || '').trim() : ''; };
+  // v2.703 三种结构化输入的合成文本抽成纯函数：生成路径（读可见表单）与作品库回执重建（读 bible.modeInput）
+  // 共用同一套措辞，避免「回执写着 A、真正交给模型的是 B」。字段缺失统一给「待定」，不让回执出现 undefined。
+  function personaBriefText(p0) {
     const en = lang === 'en';
     const TBD = en ? 'TBD' : '（待定）';
+    const s = (x) => String(x == null ? '' : x).trim();
+    const p = { identity: s(p0 && p0.identity), want: s(p0 && p0.want), fear: s(p0 && p0.fear), lie: s(p0 && p0.lie) };
+    if (!Object.values(p).some(Boolean)) return '';
+    return en
+      ? `First-person narrator — who: ${p.identity || TBD}; deepest want: ${p.want || TBD}; deepest fear: ${p.fear || TBD}; the lie told to themselves: ${p.lie || TBD}. Tell it in first person with unreliable narration: plant the lie early, tear it open late.`
+      : `第一人称自述：我是${p.identity || TBD}；最想要${p.want || TBD}；最怕${p.fear || TBD}；对自己撒的谎是${p.lie || TBD}。用第一人称不可靠叙述推进：前半埋谎，后半撕开。`;
+  }
+  function duelBriefText(a0, b0) {
+    const en = lang === 'en';
+    const TBD = en ? 'TBD' : '（待定）';
+    const s = (x) => String(x == null ? '' : x).trim();
+    const a = { identity: s(a0 && a0.identity), want: s(a0 && a0.want), line: s(a0 && a0.line) };
+    const b = { identity: s(b0 && b0.identity), want: s(b0 && b0.want), line: s(b0 && b0.line) };
+    if (!Object.values(a).some(Boolean) && !Object.values(b).some(Boolean)) return '';
+    return en
+      ? `Head-to-head duel — A: ${a.identity || TBD} wants ${a.want || TBD}, cannot retreat because ${a.line || TBD}; B: ${b.identity || TBD} wants ${b.want || TBD}, cannot retreat because ${b.line || TBD}. They trade moves round by round, escalating until one shows their final card or is forced to yield.`
+      : `双人对撞：A 是${a.identity || TBD}，要${a.want || TBD}，不能退因为${a.line || TBD}；B 是${b.identity || TBD}，要${b.want || TBD}，不能退因为${b.line || TBD}。两人轮流出招、逐轮加码，直到一方掀底牌或被迫妥协。`;
+  }
+  function multiverseBriefText(choice0, lines0) {
+    const en = lang === 'en';
+    const TBD = en ? 'TBD' : '（待定）';
+    const choice = String(choice0 == null ? '' : choice0).trim();
+    // 落库的 modeInput.lines 只有 route/cost（无序号），回执重建时按顺序补 A/B/C
+    const lines = (Array.isArray(lines0) ? lines0 : []).map((l, i) => ({
+      no: String((l && l.no) || String.fromCharCode(65 + i)),
+      route: String((l && l.route) || '').trim(),
+      cost: String((l && l.cost) || '').trim(),
+    })).filter((l) => l.route);
+    if (!choice && !lines.length) return '';
+    const lineTxt = lines.length
+      ? lines.map((l) => (en ? `${l.no}: ${l.route} (cost: ${l.cost || TBD})` : `${l.no} 线走「${l.route}」，代价是${l.cost || TBD}`)).join(en ? '; ' : '；')
+      : (en ? 'No worldline filled yet.' : '世界线暂未填写。');
+    return en
+      ? `Pivotal choice: ${choice || TBD}. Worldlines — ${lineTxt}. Keep every line self-consistent, then merge their lessons back into the main ending (or leave it explicitly open).`
+      : `关键选择：${choice || TBD}。世界线：${lineTxt}。每条线保持自洽，最后把各线的教训合并回主线结局（或明确留白）。`;
+  }
+  function structuredModeBrief() {
+    const v = (id) => { const el = $(id); return el ? String(el.value || '').trim() : ''; };
     if (selectedMode === 'persona') {
-      const p = { identity: v('personaIdentity'), want: v('personaWant'), fear: v('personaFear'), lie: v('personaLie') };
-      if (!Object.values(p).some(Boolean)) return '';
-      return en
-        ? `First-person narrator — who: ${p.identity || TBD}; deepest want: ${p.want || TBD}; deepest fear: ${p.fear || TBD}; the lie told to themselves: ${p.lie || TBD}. Tell it in first person with unreliable narration: plant the lie early, tear it open late.`
-        : `第一人称自述：我是${p.identity || TBD}；最想要${p.want || TBD}；最怕${p.fear || TBD}；对自己撒的谎是${p.lie || TBD}。用第一人称不可靠叙述推进：前半埋谎，后半撕开。`;
+      return personaBriefText({ identity: v('personaIdentity'), want: v('personaWant'), fear: v('personaFear'), lie: v('personaLie') });
     }
     if (selectedMode === 'duel') {
-      const a = { identity: v('duelAIdentity'), want: v('duelAWant'), line: v('duelALine') };
-      const b = { identity: v('duelBIdentity'), want: v('duelBWant'), line: v('duelBLine') };
-      if (!Object.values(a).some(Boolean) && !Object.values(b).some(Boolean)) return '';
-      return en
-        ? `Head-to-head duel — A: ${a.identity || TBD} wants ${a.want || TBD}, cannot retreat because ${a.line || TBD}; B: ${b.identity || TBD} wants ${b.want || TBD}, cannot retreat because ${b.line || TBD}. They trade moves round by round, escalating until one shows their final card or is forced to yield.`
-        : `双人对撞：A 是${a.identity || TBD}，要${a.want || TBD}，不能退因为${a.line || TBD}；B 是${b.identity || TBD}，要${b.want || TBD}，不能退因为${b.line || TBD}。两人轮流出招、逐轮加码，直到一方掀底牌或被迫妥协。`;
+      return duelBriefText(
+        { identity: v('duelAIdentity'), want: v('duelAWant'), line: v('duelALine') },
+        { identity: v('duelBIdentity'), want: v('duelBWant'), line: v('duelBLine') },
+      );
     }
     if (selectedMode === 'multiverse') {
       const choice = v('mvChoice');
@@ -7563,14 +7668,8 @@
         no: String.fromCharCode(65 + i),
         route: String((row.querySelector('.mv-line-route') || {}).value || '').trim(),
         cost: String((row.querySelector('.mv-line-cost') || {}).value || '').trim(),
-      }).filter((l) => l.route)) : [];
-      if (!choice && !lines.length) return '';
-      const lineTxt = lines.length
-        ? lines.map((l) => (en ? `${l.no}: ${l.route} (cost: ${l.cost || TBD})` : `${l.no} 线走「${l.route}」，代价是${l.cost || TBD}`)).join(en ? '; ' : '；')
-        : (en ? 'No worldline filled yet.' : '世界线暂未填写。');
-      return en
-        ? `Pivotal choice: ${choice || TBD}. Worldlines — ${lineTxt}. Keep every line self-consistent, then merge their lessons back into the main ending (or leave it explicitly open).`
-        : `关键选择：${choice || TBD}。世界线：${lineTxt}。每条线保持自洽，最后把各线的教训合并回主线结局（或明确留白）。`;
+      })) : [];
+      return multiverseBriefText(choice, lines);
     }
     return '';
   }
@@ -8881,8 +8980,9 @@
           : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
         const projectPayload = {
           title: projTitle, mode: generationMode, scriptType: selectedScriptType, outputLang: outputLangValue(), ...(generationMode === 'spark' ? { track: selectedTrack } : {}), totalEps, engineTier: $('engine').value,
-          // v2.328 自动匹配：创意随立项一起提交，后端据此路由模式/轨道（不手选）
-          ...(generationMode === 'auto' ? { brief: brief.trim() } : {}),
+          // v2.703 所有模式都带上最终简报：立项即落库 bible.brief，作品库重开旧项目时可随时核对
+          // （此前只有 auto 模式带 brief，刷新后回执就永久消失）。slice 守 schema 的 8000 上限。
+          brief: brief.trim().slice(0, 8000),
           // v2.319 tags 模式：选中标签结构化上传（中文原名，服务端消费端按中文精确匹配；不再只依赖纯文本 brief）
           ...(useTagBench ? { tags: tagChosen.slice(0, TAG_MAX) } : {}),
           // v2.319 adapt/novel/hit_lab：原文立项即持久化进 bible，刷新续写/草稿恢复版权闸门不中断（与 episodes 同口径）

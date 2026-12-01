@@ -69,6 +69,8 @@ function setup(names, extra = {}) {
     selectedScriptType: 'live_action_drama', outputLangValue: () => 'zh', renderScriptTypes() {},
     // v2.702 renderResult 末尾对诊断条做分层；分层本身由 web-result-diag-triage 覆盖，这里只需可调用
     renderAigcDash() {}, renderLiveProdDash() {}, arrangeResultDiag() {}, loadDiagnosis: async () => {}, loadEmotionWave: async () => {}, loadInvestorLens: async () => {},
+    // v2.703 openProject 会把作品库回执交给 renderWorksReceipt；回执本体由 web-works-receipt 覆盖，这里只需可调用
+    renderWorksReceipt() {},
     _uiLangEn: () => ((typeof extra.lang === 'string' ? extra.lang : 'zh') === 'en'),
     // v2.501 onAuthRequired 回调内调用 currentView() 判断是否在首页；沙箱预置非 home 视图
     currentView: () => 'studio',
@@ -83,7 +85,9 @@ function setup(names, extra = {}) {
     // v2.668 集数口径单一真源
     'normalizeEpisodeCount',
     // v2.667 作品详情头概况/续写入口
-    'platformLabel', 'workModeLabel', 'nextEpisodeNo', 'worksDetailMetaHtml', 'renderWorksDetailHead', 'projectContinuationMode', 'draftProjectMatchesMode', 'resumeProjectForContinuation']) if (functions.has(name)) vm.runInContext(functions.get(name), context);
+    'platformLabel', 'workModeLabel', 'nextEpisodeNo', 'worksDetailMetaHtml', 'renderWorksDetailHead', 'projectContinuationMode', 'draftProjectMatchesMode', 'resumeProjectForContinuation',
+    // v2.703 structuredModeBrief 拆出三个纯合成函数（生成与回执重建同源）
+    'personaBriefText', 'duelBriefText', 'multiverseBriefText']) if (functions.has(name)) vm.runInContext(functions.get(name), context);
   for (const name of names) if (functions.has(name)) vm.runInContext(functions.get(name), context);
   return { context, $, flush: () => { while (timers.length) timers.shift()(); } };
 }
