@@ -861,6 +861,137 @@
     softad: { zh: ['描述想拍的剧情脑洞（人物困境/场景）', '在下方「品牌简报」里填品牌、唯一核心卖点与软性度；本框只写剧情灵感。系统产出剧情化软广脚本，品牌在转折处自然成解法。'], en: ['Describe the story idea (character predicament / scene)', 'Fill brand, the single core selling point and softness in the Brand brief below; this box is for the story idea only. The brand becomes the solution at the turning point.'] },
     default: { zh: ['用一句话描述你的故事创意', '谁、遇到什么麻烦、准备怎么反击；越具体出本越准。'], en: ['One-line story idea', 'Who, what trouble, how they fight back — the more specific, the better.'] },
   };
+  // ═══ v2.705 创作台「开工自检」 ═══
+  // 各模式的硬门槛散在 startGenerate 的校验分支里，用户只能点一次生成、被 toast 打回、再往上找。
+  // 这里把同一口径提前成一张清单：blockers 与真实拦截对齐，tips 只是建议，不冒充拦截。
+  function studioNextState(mode, s) {
+    const en = lang === 'en';
+    const st = s || {};
+    const F = st.fields || {};
+    const val = (id) => String(F[id] == null ? '' : F[id]).trim();
+    const brief = String(st.brief == null ? '' : st.brief).trim();
+    const tags = Number(st.tags) || 0;
+    const iv = String(st.ivAnswer == null ? '' : st.ivAnswer).trim();
+    const blockers = [], tips = [];
+    const need = (id, zh, enTxt, met) => { if (!met) blockers.push({ id, label: en ? enTxt : zh }); };
+    const tip = (id, zh, enTxt, met) => { if (!met) tips.push({ id, label: en ? enTxt : zh }); };
+    const m = String(mode || 'default');
+
+    if (m === 'tag') {
+      need('@tag', '至少选一个标签，或写一句创意', 'Pick a tag or write one line', tags > 0 || !!brief);
+      tip('@tag', '补 1-2 个题材标签，定向会更准', 'Add 1–2 genre tags for a sharper direction', tags > 0);
+    } else if (m === 'interview') {
+      need('modeBrief', '写一句想写的事（主创意框或采访回答都行）', 'Write one line (brief or interview answer)', !!brief || iv.length >= 4);
+    } else if (m === 'persona') {
+      const identity = val('personaIdentity'), want = val('personaWant'), fear = val('personaFear');
+      need('personaIdentity', '先写这个「我」是谁', 'Say who this “I” is first', !!(identity || want || fear || val('personaLie')));
+      tip('personaIdentity', '这个「我」是谁', 'who this “I” is', !!identity);
+      tip('personaWant', '最想要什么', 'their deepest want', !!want);
+      tip('personaFear', '最怕什么', 'their deepest fear', !!fear);
+    } else if (m === 'duel') {
+      const a = [val('duelAIdentity'), val('duelAWant'), val('duelALine')];
+      const b = [val('duelBIdentity'), val('duelBWant'), val('duelBLine')];
+      need('duelAIdentity', '先写 A 是谁', 'Say who A is first', a.some(Boolean) || b.some(Boolean));
+      tip('duelAIdentity', 'A 是谁', 'who A is', !!a[0]);
+      tip('duelALine', 'A 不能退的立场', 'A’s non-negotiable stance', !!a[2]);
+      tip('duelBIdentity', 'B 是谁', 'who B is', !!b[0]);
+      tip('duelBLine', 'B 不能退的立场', 'B’s non-negotiable stance', !!b[2]);
+    } else if (m === 'multiverse') {
+      const lines = Array.isArray(st.lines) ? st.lines : [];
+      const anyRoute = lines.some((l) => String((l && l.route) || '').trim());
+      need('mvChoice', '先写那个关键选择', 'Write the pivotal choice first', !!val('mvChoice') || anyRoute);
+      tip('mvChoice', '那个关键选择', 'the pivotal choice', !!val('mvChoice'));
+      tip('@mvRoute', '至少一条世界线的走向', 'at least one worldline route', anyRoute);
+    } else if (m === 'hot') {
+      need('tbName', '热点名称至少 2 个字', 'Trend name needs 2+ characters', val('tbName').length >= 2);
+      need('tbHeat', '热点核心至少 4 个字', 'Trend core needs 4+ characters', val('tbHeat').length >= 4);
+    } else if (m === 'softad') {
+      need('bbBrand', '填品牌名', 'Fill the brand name', !!val('bbBrand'));
+      need('bbSelling', '填唯一核心卖点', 'Fill the single core selling point', !!val('bbSelling'));
+    } else if (m === 'interactive') {
+      need('brMain', '主线起点至少 4 个字', 'Main-line start needs 4+ characters', val('brMain').length >= 4);
+      need('brChoice', '关键选择点至少 4 个字', 'Key choice points need 4+ characters', val('brChoice').length >= 4);
+    } else {
+      need('modeBrief', '写一句话故事创意', 'Write a one-line story idea', !!brief);
+    }
+    return { mode: m, ready: blockers.length === 0, blockers, tips };
+  }
+
+  // 互动分支是「剧本类型」维度，不是模式；清单按用户实际会走的出本路径取口径
+  function effectiveStudioMode() {
+    try {
+      if (typeof isInteractiveType === 'function' && typeof selectedScriptType !== 'undefined' && isInteractiveType(selectedScriptType)) return 'interactive';
+    } catch { /* 初始化早于类型定义时按原模式 */ }
+    return selectedMode;
+  }
+
+  function studioNextContext() {
+    const v = (id) => String(($(id) || {}).value || '').trim();
+    const fields = {};
+    ['personaIdentity', 'personaWant', 'personaFear', 'personaLie', 'duelAIdentity', 'duelAWant', 'duelALine',
+      'duelBIdentity', 'duelBWant', 'duelBLine', 'mvChoice', 'tbName', 'tbHeat', 'bbBrand', 'bbSelling', 'brMain', 'brChoice']
+      .forEach((id) => { fields[id] = v(id); });
+    const lines = [...document.querySelectorAll('#mvChoices .multiverse-choice')].map((row) => ({
+      route: String((row.querySelector('.mv-line-route') || {}).value || '').trim(),
+    }));
+    return {
+      brief: v('modeBrief'),
+      tags: (typeof tagChosen !== 'undefined' && Array.isArray(tagChosen)) ? tagChosen.length : 0,
+      ivAnswer: v('ivAnswer'),
+      fields, lines,
+    };
+  }
+
+  function syncStudioNext() {
+    const bar = $('studioNextBar');
+    if (!bar) return;
+    const detail = $('modeDetail');
+    if (!detail || detail.classList.contains('hidden')) return;
+    const en = lang === 'en';
+    const st = studioNextState(effectiveStudioMode(), studioNextContext());
+    const head = `<div class="sn-head"><span class="sn-eyebrow">${en ? 'READINESS' : '开工自检'}</span>
+      <span class="sn-pill ${st.ready ? 'ok' : 'wait'}">${st.ready ? (en ? 'Ready' : '已就绪') : (en ? `${st.blockers.length} left` : `还差 ${st.blockers.length} 项`)}</span></div>`;
+    const core = st.blockers.length
+      ? `<div class="sn-list">${st.blockers.map((b, i) => `<button type="button" class="sn-item wait" data-sn-focus="${escapeHtml(b.id)}" style="--sn-i:${i}">
+          <span class="sn-dot" aria-hidden="true"></span><span class="sn-label">${escapeHtml(b.label)}</span><em>${en ? 'Fill' : '去填'}</em></button>`).join('')}</div>`
+      : `<div class="sn-ready" style="--sn-i:0"><span class="sn-dot" aria-hidden="true"></span><span>${en ? 'Ready to generate' : '可以开工了'}</span></div>`;
+    const tips = st.tips.length
+      ? `<div class="sn-tips"><span>${en ? 'Suggested' : '建议补全'}</span>${st.tips.map((x, i) => `<button type="button" data-sn-focus="${escapeHtml(x.id)}" style="--sn-i:${i}">${escapeHtml(x.label)}</button>`).join('')}</div>`
+      : '';
+    bar.innerHTML = head + core + tips;
+    bar.classList.toggle('is-ready', st.ready);
+    // v2.705 就绪态在生成按钮上也看得见：不用回头核对清单，按钮自己给出「可以开工」的确认感
+    const dock = $('genActionDock');
+    if (dock) dock.classList.toggle('is-ready', st.ready);
+  }
+
+  // 点清单条目直接跳到对应输入框：不让人在长表单里自己找
+  function focusStudioField(id) {
+    if (!id) return;
+    const el = id === '@tag' ? $('tagSearch')
+      : id === '@mvRoute' ? document.querySelector('#mvChoices .mv-line-route')
+        : $(id);
+    if (!el) return;
+    const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    try { el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); } catch { if (el.scrollIntoView) el.scrollIntoView(); }
+    try { el.focus({ preventScroll: true }); } catch { if (el.focus) el.focus(); }
+    if (el.classList) { el.classList.add('sn-flash'); setTimeout(() => el.classList.remove('sn-flash'), 1200); }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const detail = $('modeDetail');
+    if (!detail) return;
+    let snTimer = null;
+    const bump = () => { clearTimeout(snTimer); snTimer = setTimeout(syncStudioNext, 60); };
+    detail.addEventListener('input', bump);
+    detail.addEventListener('change', bump);
+    detail.addEventListener('click', (e) => {
+      const hit = e.target && e.target.closest && e.target.closest('[data-sn-focus]');
+      if (hit) { e.preventDefault(); focusStudioField(hit.getAttribute('data-sn-focus')); return; }
+      bump();
+    });
+  });
+
   function syncModeBrief() {
     // v2.667 续写草稿不再限定 spark：只要当前模式与项目一致就保留，手动切到别的模式才放弃续写
     if (draftProject && !draftProjectMatchesMode(draftProject, selectedMode)) clearDraftProject();
@@ -3219,6 +3350,10 @@
     const side = document.createElement('div'); side.className = 'mode-detail-side';
     body.appendChild(main); body.appendChild(side);
 
+    // 5.5 v2.705 开工自检固定在主栏最上方：进模式先看到「还差哪几项」，而不是先滚一屏表单
+    const sn = $('studioNextBar');
+    if (sn) { sn.classList.remove('hidden'); main.insertBefore(sn, main.firstChild); }
+
     // 6. 把该模式需要的既有 panel 从 workbenchBody 移到 main 容器
     const panelIds = _MODE_PANEL_MAP[modeId] || [];
     panelIds.forEach(id => {
@@ -3253,6 +3388,8 @@
 
     _modeDetailOpen = true;
     _modeDetailMode = modeId;
+    // v2.705 进入即算一次就绪度（模式可能带着上一次的输入）
+    syncStudioNext();
 
     // 9. 焦点与落点：先让返回键在不抢滚动的前提下获得焦点，再把二级界面顶部对齐吸顶导航；
     // 桌面精确指针再顺手把光标放进创作简报输入框（触屏不自动弹键盘，避免一进来就被键盘盖住半屏）。
@@ -3278,6 +3415,11 @@
           if (wb && el.parentNode !== wb) wb.appendChild(el);
         }
       });
+      // v2.705 收回开工自检条（常驻节点，必须在 body.innerHTML 清空之前移出，否则随容器一起被销毁）
+      const sn = $('studioNextBar');
+      if (sn) { sn.classList.add('hidden'); $('view-studio')?.appendChild(sn); }
+      // v2.705 就绪态跟着自检条一起收回，避免溢出到一级界面
+      $('genActionDock')?.classList.remove('is-ready');
       // 清空 body（清 main/side 容器 + 动态块）
       if (body) body.innerHTML = '';
 

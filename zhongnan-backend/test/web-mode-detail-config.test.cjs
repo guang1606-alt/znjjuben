@@ -159,6 +159,8 @@ function setup() {
     $, document: documentMock, window: windowMock,
     setTimeout: () => 0, clearTimeout: () => {},
     xnSay() {}, renderModes() {}, renderScriptTypes() {}, syncTagBench() {}, syncModeBrief() {},
+    // v2.705 开工自检：showModeDetail 进入时刷新一次；本文件只验证布局搬运，桩为空实现
+    syncStudioNext() {},
     Promise,
   });
   vm.runInContext(code, ctx);
